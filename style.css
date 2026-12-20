@@ -1,0 +1,312 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 0%, #0f1636, #05060f 70%);
+  font-family: "Segoe UI", Tahoma, sans-serif;
+  color: #e8ecff;
+}
+
+#spiel-rahmen {
+  position: relative;
+  width: min(540px, 96vw, calc(94vh * 540 / 780));
+  aspect-ratio: 540 / 780;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 0 0 2px rgba(120, 170, 255, 0.25), 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #05060f;
+}
+
+.versteckt {
+  display: none !important;
+}
+
+/* ---------- Menüs ---------- */
+
+.menue {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  background: rgba(3, 5, 15, 0.8);
+  text-align: center;
+  z-index: 5;
+}
+
+.titel {
+  font-size: 2.5rem;
+  font-weight: 900;
+  letter-spacing: 2px;
+  margin: 0;
+  text-shadow: 0 0 18px rgba(90, 170, 255, 0.9), 0 0 40px rgba(90, 170, 255, 0.5);
+}
+
+.untertitel {
+  font-size: 1.05rem;
+  opacity: 0.85;
+  margin: 0;
+}
+
+.reihe {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.zeile {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin: 0;
+}
+
+.klein {
+  font-size: 0.8rem;
+  opacity: 0.7;
+  margin: 0;
+  line-height: 1.7;
+}
+
+.rekord {
+  font-size: 1.3rem;
+  font-weight: 900;
+  color: #ffea00;
+  margin: 0;
+  animation: blinken 0.6s infinite alternate;
+}
+
+@keyframes blinken {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0.6; transform: scale(1.08); }
+}
+
+kbd {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-family: inherit;
+  font-weight: 700;
+}
+
+/* ---------- Knöpfe ---------- */
+
+button {
+  padding: 12px 22px;
+  font-size: 1rem;
+  font-weight: 800;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  color: #0b0d1a;
+  transition: transform 0.15s ease;
+}
+
+button:hover {
+  transform: translateY(-3px);
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.leicht { background: #66d97a; box-shadow: 0 0 18px rgba(102, 217, 122, 0.5); }
+.mittel { background: #ffd54f; box-shadow: 0 0 18px rgba(255, 213, 79, 0.5); }
+.schwer { background: #ff5c5c; box-shadow: 0 0 18px rgba(255, 92, 92, 0.5); }
+.gold { background: #ffcc33; box-shadow: 0 0 18px rgba(255, 204, 51, 0.5); }
+.shop-knopf { background: #b388ff; box-shadow: 0 0 18px rgba(179, 136, 255, 0.5); }
+
+.durchsichtig {
+  background: transparent;
+  color: #c9d6ff;
+  border: 1px solid rgba(200, 210, 255, 0.4);
+}
+
+/* ---------- Missionen ---------- */
+
+.missionen-box {
+  background: rgba(20, 25, 60, 0.6);
+  border: 1px solid rgba(120, 170, 255, 0.3);
+  border-radius: 8px;
+  padding: 10px 16px;
+  width: 90%;
+  text-align: left;
+  font-size: 0.9rem;
+}
+
+.missionen-box ul {
+  margin: 6px 0 0 0;
+  padding-left: 0;
+  list-style: none;
+  line-height: 1.7;
+}
+
+.belohnung {
+  color: #ffea00;
+  float: right;
+}
+
+/* ---------- Shop ---------- */
+
+#shop-liste {
+  width: 100%;
+  max-height: 62%;
+  overflow-y: auto;
+  text-align: left;
+  padding-right: 6px;
+}
+
+#shop-liste h3 {
+  margin: 10px 0 6px 0;
+  color: #b388ff;
+}
+
+.shop-eintrag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(20, 25, 60, 0.6);
+  border: 1px solid rgba(120, 170, 255, 0.25);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.shop-eintrag .text {
+  flex: 1;
+}
+
+.shop-eintrag small {
+  opacity: 0.7;
+}
+
+.shop-eintrag button {
+  padding: 8px 14px;
+  font-size: 0.9rem;
+  background: #ffcc33;
+  min-width: 96px;
+}
+
+.stufen {
+  color: #18ffff;
+  letter-spacing: 2px;
+}
+
+.skin-bild {
+  height: 50px;
+}
+
+.regenbogen {
+  animation: regenbogen 2s linear infinite;
+}
+
+@keyframes regenbogen {
+  from { filter: hue-rotate(0deg) saturate(2); }
+  to { filter: hue-rotate(360deg) saturate(2); }
+}
+
+/* ---------- Handy ---------- */
+
+body {
+  overflow: hidden;
+  touch-action: none;           /* kein Scrollen und Zoomen beim Spielen */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nur-handy { display: none; }
+body.handy .nur-handy { display: block; }
+body.handy .nur-pc { display: none; }
+
+#touch-knoepfe {
+  position: absolute;
+  right: 10px;
+  bottom: 13%;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  z-index: 4;
+}
+
+body.handy.spielt #touch-knoepfe {
+  display: flex;
+}
+
+.touch-knopf {
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 1.6rem;
+  background: rgba(30, 40, 90, 0.55);
+  border: 2px solid rgba(150, 190, 255, 0.5);
+  color: white;
+  box-shadow: 0 0 12px rgba(80, 160, 255, 0.4);
+}
+
+.touch-knopf:hover {
+  transform: none;
+}
+
+.touch-knopf:active {
+  transform: scale(0.9);
+}
+
+.klein-knopf {
+  width: 42px;
+  height: 42px;
+  font-size: 1.1rem;
+}
+
+.touch-knopf.leer {
+  opacity: 0.35;
+}
+
+#knopf-laser {
+  opacity: 0.4;
+}
+
+#knopf-laser.bereit {
+  opacity: 1;
+  background: rgba(0, 200, 255, 0.6);
+  animation: blinken 0.5s infinite alternate;
+}
+
+/* kleine Bildschirme: Menüs etwas kleiner */
+@media (max-width: 480px) {
+  .titel { font-size: 1.8rem; }
+  .menue { gap: 9px; padding: 12px; }
+  button { padding: 10px 16px; font-size: 0.9rem; }
+  .missionen-box { font-size: 0.78rem; width: 100%; }
+  .zeile { font-size: 0.9rem; }
+  #spiel-rahmen { border-radius: 0; }
+}
+
+#shop-liste {
+  touch-action: pan-y; /* im Shop darf man am Handy scrollen */
+}
+
+.menue {
+  overflow-y: auto;
+  justify-content: safe center; /* wenn der Platz nicht reicht, kann man scrollen */
+  touch-action: pan-y;
+}

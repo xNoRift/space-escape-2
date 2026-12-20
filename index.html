@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Space Escape 2</title>
+<meta name="claude:search" content="Space Escape 2 is an arcade space shooter where you steer a rocket through meteors, fire spirits and UFOs with tractor beams, and fight a serpent dragon boss every fourth wave. Collect star dust for a shop with upgrades and rocket skins, grab power-ups and finish missions. Neon pixel-art look on a starry background, playable with keyboard or touch on phones.">
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="spiel-rahmen">
+    <canvas id="spiel" width="540" height="780"></canvas>
+
+    <!-- Knöpfe fürs Handy -->
+    <div id="touch-knoepfe">
+      <button id="knopf-pause" class="touch-knopf klein-knopf">⏸</button>
+      <button id="knopf-laser" class="touch-knopf">⚡</button>
+      <button id="knopf-schild" class="touch-knopf">🛡️</button>
+      <button id="knopf-dash" class="touch-knopf">💨</button>
+    </div>
+
+    <!-- Startmenü -->
+    <div id="startmenue" class="menue">
+      <h1 class="titel">🚀 SPACE ESCAPE 2</h1>
+      <p class="untertitel">Wähle deine Schwierigkeit</p>
+      <div class="reihe">
+        <button class="leicht" data-schwierigkeit="easy">🟢 LEICHT</button>
+        <button class="mittel" data-schwierigkeit="medium">🟡 MITTEL</button>
+        <button class="schwer" data-schwierigkeit="hard">🔴 SCHWER</button>
+      </div>
+      <div class="reihe">
+        <button class="shop-knopf" id="shop-oeffnen">🛒 SHOP</button>
+      </div>
+      <p class="zeile">💫 Sternenstaub: <span class="staub-anzeige">0</span> · 🏆 Highscore: <span id="menue-highscore">0</span></p>
+      <div class="missionen-box">
+        <b>📋 MISSIONEN</b>
+        <ul id="menue-missionen"></ul>
+      </div>
+      <p class="klein nur-handy">
+        👆 Finger aufs Spielfeld legen und ziehen = fliegen und schießen<br>
+        ⚡ Mega-Laser · 🛡️ Schild · 💨 Dash · ⏸ Pause
+      </p>
+      <p class="klein nur-pc">
+        <kbd>WASD</kbd>/<kbd>Pfeile</kbd> fliegen · <kbd>Leertaste</kbd> schießen · <kbd>Shift</kbd> Dash<br>
+        <kbd>E</kbd> Mega-Laser · <kbd>R</kbd> Schild · <kbd>ESC</kbd> Pause · <kbd>M</kbd> Ton
+      </p>
+    </div>
+
+    <!-- Shop -->
+    <div id="shop" class="menue versteckt">
+      <h1 class="titel">🛒 SHOP</h1>
+      <p class="zeile">💫 Sternenstaub: <span class="staub-anzeige">0</span></p>
+      <div id="shop-liste"></div>
+      <button class="durchsichtig" id="shop-zurueck">⬅ Zurück</button>
+    </div>
+
+    <!-- Pause -->
+    <div id="pausemenue" class="menue versteckt">
+      <h1 class="titel">⏸ PAUSE</h1>
+      <button id="weiter-knopf" class="leicht">▶ WEITER</button>
+      <button class="durchsichtig zum-menue">Hauptmenü</button>
+    </div>
+
+    <!-- Game Over -->
+    <div id="gameover" class="menue versteckt">
+      <h1 class="titel">💥 GAME OVER</h1>
+      <p id="neuer-rekord" class="rekord versteckt">🏆 NEUER REKORD!</p>
+      <p class="zeile">Punkte: <span id="go-punkte">0</span></p>
+      <p class="zeile">Welle: <span id="go-welle">1</span> · Abschüsse: <span id="go-abschuesse">0</span></p>
+      <p class="zeile">💫 Sternenstaub gesammelt: <span id="go-staub">0</span></p>
+      <p class="zeile">Highscore: <span id="go-highscore">0</span></p>
+      <div class="missionen-box">
+        <b>📋 MISSIONEN</b>
+        <ul id="go-missionen"></ul>
+      </div>
+      <div class="reihe">
+        <button id="nochmal-knopf" class="gold">🔄 NOCHMAL</button>
+        <button class="shop-knopf" id="go-shop">🛒 SHOP</button>
+      </div>
+      <button class="durchsichtig zum-menue">Hauptmenü</button>
+    </div>
+  </div>
+  <script src="assets.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
