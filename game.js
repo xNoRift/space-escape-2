@@ -16,6 +16,11 @@ if (window.innerWidth < 700 && window.innerHeight > window.innerWidth * 1.45) {
   rahmen.style.aspectRatio = "540 / " + canvas.height;
 }
 
+// ältere Browser (z.B. alte iPhones) kennen roundRect nicht, dann normales Rechteck
+if (!CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
+}
+
 const BREITE = canvas.width;
 const HOEHE = canvas.height;
 
@@ -322,6 +327,8 @@ let speicher = {
   missionenGeschafft: 0,
   highscore: { easy: 0, medium: 0, hard: 0 },
   tutorialFertig: false,
+  tonAus: false,
+  statistik: { runden: 0, abschuesse: 0, bosse: 0, sekunden: 0 },
 };
 
 function speicherLaden() {
@@ -339,6 +346,9 @@ function speicherLaden() {
     speicher.missionenGeschafft = alt.missionenGeschafft || 0;
     speicher.highscore = Object.assign(speicher.highscore, alt.highscore);
     speicher.tutorialFertig = alt.tutorialFertig === true;
+    speicher.tonAus = alt.tonAus === true;
+    speicher.statistik = Object.assign(speicher.statistik, alt.statistik);
+    tonAus = speicher.tonAus;
   } catch (fehler) {
     console.log("Speicherstand kaputt, fange neu an");
   }
@@ -351,6 +361,24 @@ function speichern() {
 speicherLaden();
 missionenAuffuellen();
 
+function tonUmschalten() {
+  tonAus = !tonAus;
+  speicher.tonAus = tonAus;
+  speichern();
+  tonKnoepfeAnzeigen();
+  if (!tonAus) piep(600, 900, 0.1, "sine", 0.05);
+}
+
+function tonKnoepfeAnzeigen() {
+  for (let knopf of document.querySelectorAll(".ton-knopf")) {
+    knopf.textContent = tonAus ? "🔇 Ton aus" : "🔊 Ton an";
+  }
+}
+for (let knopf of document.querySelectorAll(".ton-knopf")) {
+  knopf.addEventListener("click", tonUmschalten);
+}
+tonKnoepfeAnzeigen();
+
 // ---------- Tastatur ----------
 
 let tasten = {};
@@ -359,12 +387,18 @@ window.addEventListener("keydown", function (e) {
   let taste = e.key.toLowerCase();
   if (taste === " " || taste.startsWith("arrow")) e.preventDefault();
   tasten[taste] = true;
+  if (e.repeat) return; // gedrückt halten soll nicht dauernd Pause an/aus machen
 
-  if (taste === "escape") pauseUmschalten();
+  if (taste === "escape" || taste === "p") pauseUmschalten();
   if (taste === "r") schildAktivieren();
   if (taste === "e") megaLaser();
   if (taste === "shift") dash();
-  if (taste === "m") tonAus = !tonAus;
+  if (taste === "m") tonUmschalten();
+});
+
+// wenn das Fenster den Fokus verliert, kommt kein "keyup" mehr -> sonst fliegt die Rakete alleine weiter
+window.addEventListener("blur", function () {
+  tasten = {};
 });
 
 window.addEventListener("keyup", function (e) {
@@ -375,6 +409,47 @@ window.addEventListener("keyup", function (e) {
 document.addEventListener("visibilitychange", function () {
   if (document.hidden && zustand === "spielen" && !pausiert) pauseUmschalten();
 });
+
+// ---------- Controller ----------
+// Linker Stick / Steuerkreuz = fliegen, A oder RT = schießen, B oder LB = Dash,
+// X = Schild, Y = Mega-Laser, Start = Pause
+
+let pad = { x: 0, y: 0, schuss: false, vorher: [] };
+
+function controllerLesen() {
+  pad.x = 0;
+  pad.y = 0;
+  pad.schuss = false;
+  if (!navigator.getGamepads) return;
+  let gp = null;
+  for (let g of navigator.getGamepads()) {
+    if (g) { gp = g; break; }
+  }
+  if (!gp) return;
+
+  let gedrueckt = function (nr) { return gp.buttons[nr] && gp.buttons[nr].pressed; };
+  let stickX = gp.axes[0] || 0, stickY = gp.axes[1] || 0;
+  if (Math.abs(stickX) > 0.25) pad.x = stickX;
+  if (Math.abs(stickY) > 0.25) pad.y = stickY;
+  if (gedrueckt(14)) pad.x = -1;
+  if (gedrueckt(15)) pad.x = 1;
+  if (gedrueckt(12)) pad.y = -1;
+  if (gedrueckt(13)) pad.y = 1;
+  pad.schuss = gedrueckt(0) || gedrueckt(7);
+
+  // nur beim Runterdrücken auslösen, nicht dauernd
+  let neu = function (nr) { return gedrueckt(nr) && !pad.vorher[nr]; };
+  if (neu(1) || neu(4)) dash();
+  if (neu(2)) schildAktivieren();
+  if (neu(3)) megaLaser();
+  if (neu(9)) pauseUmschalten();
+  if (neu(0) && pausiert) pauseUmschalten();
+  pad.vorher = gp.buttons.map(function (b) { return b.pressed; });
+}
+
+function schiesstGerade() {
+  return tasten[" "] || pad.schuss;
+}
 
 // ---------- Handy-Steuerung ----------
 // Finger irgendwo hinlegen und ziehen = Rakete fliegt mit, solange der Finger drauf ist wird geschossen
@@ -475,6 +550,8 @@ let spieler, gegner, schuesse, feuerbaelle, items, partikel, texte, zielraketen,
 let punkte, combo, comboZeit, abschuesse, welle, wellenZeit, spawnZeit, itemZeit;
 let wackeln, blitz, mega, banner, boss, bossAnzahl, todesZeit, staubRunde;
 let powerups, drohne, ringe, rekordGezeigt;
+let rundenZeit = 0;  // wie lange die Runde schon läuft (für die Statistik)
+let herzZeit = 0;    // Herzschlag-Ton bei wenig Leben
 let zeit = 0;
 let zeitEffekt = 0; // kurze Zeitlupe bei großen Explosionen
 let tutorial = false; // läuft gerade das Tutorial?
@@ -502,6 +579,8 @@ function neuesSpiel() {
   nachbilder = [];
   ringe = [];
   rekordGezeigt = false;
+  rundenZeit = 0;
+  herzZeit = 0;
   punkte = 0;
   combo = 0;
   comboZeit = 0;
@@ -567,6 +646,10 @@ function zumMenue() {
   staubAnzeigen();
   $("menue-missionen").innerHTML = missionenHTML();
   zeigen("tutorial-neu", !speicher.tutorialFertig);
+  let st = speicher.statistik;
+  $("menue-statistik").textContent = st.runden > 0
+    ? "📊 " + st.runden + " Runden · " + st.abschuesse + " Abschüsse · " + st.bosse + " Bosse · " + Math.floor(st.sekunden / 60) + " Min. gespielt"
+    : "";
 }
 
 function pauseUmschalten() {
@@ -581,6 +664,10 @@ function rundeAuswerten() {
   missionZaehlen("welle", welle);
   staubRunde = Math.round(staubRunde);
   speicher.sternenstaub += staubRunde;
+  speicher.statistik.runden++;
+  speicher.statistik.abschuesse += abschuesse;
+  speicher.statistik.bosse += bossAnzahl;
+  speicher.statistik.sekunden += Math.round(rundenZeit);
   let neuerRekord = false;
   if (Math.floor(punkte) > speicher.highscore[schwierigkeit]) {
     speicher.highscore[schwierigkeit] = Math.floor(punkte);
@@ -777,6 +864,7 @@ function raketenFilter() {
 
 // macht "anzahl" kleine Leuchtpunkte. richtung + streuung sind optional (sonst in alle Richtungen)
 function partikelErzeugen(x, y, anzahl, farben, minTempo, maxTempo, minLeben, maxLeben, richtung, streuung, schwerkraft = 60, groesse = 4) {
+  if (partikel.length > 1400) return; // sonst ruckelt es auf schwachen Handys
   for (let i = 0; i < anzahl; i++) {
     let winkel;
     if (richtung === undefined) winkel = zufall(0, Math.PI * 2);
@@ -813,6 +901,7 @@ function spielerBox() {
 function gegnerBox(g) {
   if (g.art === "boss") return { x: g.x, y: g.y - g.h * 0.2, w: g.w * 0.7, h: g.h * 0.42 };
   if (g.art === "ufo") return { x: g.x, y: g.y, w: g.w * 0.85, h: g.teller * 0.6 };
+  if (g.art === "jaeger") return { x: g.x, y: g.y, w: g.w * 0.8, h: g.h * 0.8 };
   return { x: g.x, y: g.y, w: g.w * 0.62, h: g.h * 0.62 };
 }
 
@@ -849,6 +938,19 @@ function gegnerErzeugen(art) {
       leben: 7 + Math.floor(welle / 2), maxLeben: 7 + Math.floor(welle / 2), schaden: 20, punkte: 70,
       strahl: 0, strahlZeit: zufall(1.5, 2.5), schussZeit: 1.5, lebensdauer: 16, phase: zufall(0, 6),
     };
+  }
+
+  if (art === "jaeger") {
+    let w = 58;
+    let h = w * bilder.ufo.height * UFO_TELLER / bilder.ufo.width;
+    g = {
+      art: art, w: w, h: h, x: zufall(50, BREITE - 50), y: -30, zielY: zufall(110, 230), vx: 0, vy: 0,
+      leben: 3 + Math.floor(welle / 4), schaden: 18, punkte: 45, modus: "zielen", modusZeit: 1.6,
+    };
+    if (!spieler.jaegerHinweis) {
+      spieler.jaegerHinweis = true;
+      banner = { text: "NEU: JÄGER! DIE STÜRZEN SICH AUF DICH", zeit: 2.4, farbe: "#ff5252", klein: true };
+    }
   }
 
   if (art === "boss") {
@@ -896,6 +998,18 @@ function winkelZumSpieler(x, y) {
   return Math.atan2(spieler.y - y, spieler.x - x);
 }
 
+function comboPlus() {
+  combo++;
+  comboZeit = 3;
+  if (combo === 10 || combo === 25 || combo === 50 || combo === 100) {
+    let texte = { 10: "DOPPEL-SCHUSS!", 25: "DREIFACH-SCHUSS!", 50: "COMBO 50! WAHNSINN!", 100: "COMBO 100!! LEGENDE!" };
+    banner = { text: "🔥 " + texte[combo], zeit: 1.6, farbe: "#ffea00", klein: true };
+    ringErzeugen(spieler.x, spieler.y, 160, "#ffea00");
+    piep(700, 1400, 0.2, "square", 0.04);
+    piep(1050, 2100, 0.2, "square", 0.035, 0.1);
+  }
+}
+
 function multiplikator() {
   return Math.min(5, 1 + Math.floor(combo / 8));
 }
@@ -908,7 +1022,7 @@ function gegnerZerstoeren(g, vomSpieler = true) {
   let istBoss = g.art === "boss";
   let farben = FARBEN.meteor;
   if (istBoss) farben = FARBEN.boss;
-  if (g.art === "roteFlamme") farben = FARBEN.rot;
+  if (g.art === "roteFlamme" || g.art === "jaeger") farben = FARBEN.rot;
   partikelErzeugen(g.x, g.y, istBoss ? 140 : (g.art === "ufo" ? 50 : 24), farben, 40, istBoss ? 420 : 240, 0.3, istBoss ? 1.6 : 0.8);
   explosionsSound(istBoss || g.art === "ufo");
   wackeln = Math.max(wackeln, istBoss ? 0.6 : 0.12);
@@ -921,8 +1035,7 @@ function gegnerZerstoeren(g, vomSpieler = true) {
   }
   if (!vomSpieler) return;
 
-  combo++;
-  comboZeit = 3;
+  comboPlus();
   abschuesse++;
   missionZaehlen("abschuesse", 1);
   tutEreignis("abschuss");
@@ -940,6 +1053,8 @@ function gegnerZerstoeren(g, vomSpieler = true) {
   if (istBoss) {
     boss = null;
     bossAnzahl++;
+    // die Welle lief während dem Boss weiter -> kurz warten, damit man "BESIEGT" lesen kann
+    wellenZeit = Math.min(wellenZeit, WELLEN_DAUER - 3);
     blitz = 0.5;
     missionZaehlen("boss", 1);
     spieler.leben = Math.min(spieler.maxLeben, spieler.leben + 35);
@@ -1006,6 +1121,7 @@ function itemsFallenLassen(g) {
   let blauChance = 0;
   if (g.art === "meteor" && g.gross) { staub = 2; powerupChance = 0.08; blauChance = 0.25; }
   if (g.art === "ufo") { staub = 6; powerupChance = 0.5; blauChance = 0.6; }
+  if (g.art === "jaeger") { staub = 3; powerupChance = 0.12; blauChance = 0.2; }
   if (g.art === "boss") { staub = 25; powerupChance = 1; blauChance = 1; }
 
   for (let i = 0; i < staub; i++) itemErzeugen("staub", g.x, g.y);
@@ -1084,7 +1200,7 @@ function megaLaser() {
   if (zustand !== "spielen" || pausiert || spieler.energie < 100) return;
   spieler.energie = 0;
   mega = { x: spieler.x, zeit: 0.6 };
-  tutEreignis("laser");
+  let getroffen = 0;
   wackeln = 0.35;
   piep(1200, 60, 0.7, "sawtooth", 0.07);
 
@@ -1092,8 +1208,14 @@ function megaLaser() {
   for (let g of liste) {
     let imStrahl = Math.abs(g.x - spieler.x) < 45 + g.w / 2 && g.y < spieler.y;
     if (!imStrahl) continue;
+    getroffen++;
     if (g.art === "boss") gegnerTreffen(g, Math.ceil(g.maxLeben * 0.2));
     else gegnerZerstoeren(g);
+  }
+  if (tutorial && getroffen > 0) tutEreignis("laser");
+  if (tutorial && getroffen === 0) {
+    spieler.energie = 100;
+    banner = { text: "DANEBEN! STELL DICH GENAU DRUNTER", zeit: 1.6, farbe: "#ffd180", klein: true };
   }
   feuerbaelle = feuerbaelle.filter(function (f) {
     return Math.abs(f.x - spieler.x) > 50 || f.y > spieler.y;
@@ -1107,6 +1229,7 @@ function dash() {
   if (tasten["arrowright"] || tasten["d"]) rx = 1;
   if (tasten["arrowup"] || tasten["w"]) ry = -1;
   if (tasten["arrowdown"] || tasten["s"]) ry = 1;
+  if (pad.x !== 0 || pad.y !== 0) { rx = pad.x; ry = pad.y; }
   // am Handy gibt es keine Pfeiltasten, dann in die Richtung, in die man gerade fliegt
   if (rx === 0 && ry === 0 && Math.abs(spieler.vx) + Math.abs(spieler.vy) > 60) {
     rx = spieler.vx;
@@ -1240,6 +1363,11 @@ function tutEreignis(art) {
 // bereitet den nächsten Schritt vor (Gegner oder Items hinstellen)
 function schrittVorbereiten() {
   let schritt = tutAktuell();
+  if (schritt.art === "schild") {
+    // falls man vorher schon alle Schilde verbraucht hat oder das Schild noch an ist
+    spieler.schildLadungen = Math.max(1, spieler.schildLadungen);
+    spieler.schild = 0;
+  }
   if (schritt.art === "blau") {
     itemErzeugen("blau", begrenzen(spieler.x, 60, BREITE - 60), 60);
   }
@@ -1532,6 +1660,17 @@ function update(dt) {
   }
   wackeln = Math.max(0, wackeln - dt);
   punkte += dt * 5;
+  rundenZeit += dt;
+
+  // Herzschlag, wenn die Rakete fast kaputt ist
+  if (spieler.leben / spieler.maxLeben < 0.25) {
+    herzZeit -= dt;
+    if (herzZeit <= 0) {
+      piep(70, 40, 0.14, "sine", 0.16);
+      piep(65, 38, 0.14, "sine", 0.12, 0.18);
+      herzZeit = 0.85;
+    }
+  }
 
   // neuer Rekord schon während der Runde anzeigen
   let alterRekord = speicher.highscore[schwierigkeit];
@@ -1576,6 +1715,8 @@ function spielerUpdate(dt) {
   if (tasten["arrowright"] || tasten["d"]) richtungX += 1;
   if (tasten["arrowup"] || tasten["w"]) richtungY -= 1;
   if (tasten["arrowdown"] || tasten["s"]) richtungY += 1;
+  richtungX = begrenzen(richtungX + pad.x, -1, 1);
+  richtungY = begrenzen(richtungY + pad.y, -1, 1);
 
   if (spieler.dashZeit > 0) {
     // während dem Dash fliegt die Rakete einfach weiter und hinterlässt Nachbilder
@@ -1637,10 +1778,10 @@ function waffenUpdate(dt) {
   if (spieler.ueberhitzt > 0) {
     spieler.ueberhitzt -= dt;
     spieler.hitze = Math.max(0, spieler.hitze - 55 * dt);
-  } else if (tasten[" "] && spieler.schussZeit <= 0) {
+  } else if (schiesstGerade() && spieler.schussZeit <= 0) {
     schiessen();
     spieler.schussZeit = schussAbstand;
-  } else if (!tasten[" "]) {
+  } else if (!schiesstGerade()) {
     spieler.hitze = Math.max(0, spieler.hitze - 40 * dt);
   }
 
@@ -1716,7 +1857,9 @@ function spawnUpdate(dt) {
     let maxUfos = Math.min(3, 1 + Math.floor(welle / 3));
     let wurf = Math.random() * 100;
 
+    let anzahlJaeger = gegner.filter(function (g) { return g.art === "jaeger"; }).length;
     if (welle >= 2 && anzahlUfos < maxUfos && wurf < 10 + welle * 1.5) gegnerErzeugen("ufo");
+    else if (welle >= 5 && anzahlJaeger < 2 && wurf > 86) gegnerErzeugen("jaeger");
     else if (wurf < 55) {
       let m = gegnerErzeugen("meteor");
       // ab Welle 2 gibt es gepanzerte Meteore, die kann man nicht abschießen
@@ -1815,9 +1958,10 @@ function gegnerUpdate(dt) {
     }
 
     if (g.art === "boss") bossUpdate(g, dt);
+    if (g.art === "jaeger") jaegerUpdate(g, dt);
 
     // aus dem Bild raus = weg
-    if (g.art === "meteor" || g.art === "roteFlamme") {
+    if (g.art === "meteor" || g.art === "roteFlamme" || g.art === "jaeger") {
       if (g.y - g.h > HOEHE || g.x < -100 || g.x > BREITE + 100) {
         gegner.splice(i, 1);
         continue;
@@ -1829,7 +1973,7 @@ function gegnerUpdate(dt) {
     // Zusammenstoß mit dem Spieler
     if (ueberschneiden(sBox, gBox)) {
       schadenNehmen(g.schaden);
-      if (g.art === "meteor" || g.art === "roteFlamme") gegnerZerstoeren(g, false);
+      if (g.art === "meteor" || g.art === "roteFlamme" || g.art === "jaeger") gegnerZerstoeren(g, false);
       continue;
     }
 
@@ -1840,8 +1984,7 @@ function gegnerUpdate(dt) {
       if (nahX && nahY) g.warNah = true;
       if (g.warNah && gBox.y - gBox.h / 2 > sBox.y + sBox.h / 2) {
         g.knappGezaehlt = true;
-        combo++;
-        comboZeit = 3;
+        comboPlus();
         let bonus = 25 * multiplikator();
         punkte += bonus;
         textAnzeigen(spieler.x + 40, spieler.y - 30, "KNAPP! +" + bonus, "#ff80ab");
@@ -1890,6 +2033,28 @@ function ufoUpdate(g, dt) {
       feuerballSchiessen(g.x, g.y + g.teller / 2, winkelZumSpieler(g.x, g.y));
       g.schussZeit = zufall(1.6, 2.6) / s.feuer;
     }
+  }
+}
+
+function jaegerUpdate(g, dt) {
+  if (g.modus === "zielen") {
+    // runterfliegen und dem Spieler seitlich folgen
+    g.y += (g.zielY - g.y) * Math.min(1, dt * 2.5);
+    g.x += (spieler.x - g.x) * Math.min(1, dt * 1.2);
+    g.modusZeit -= dt;
+    if (g.modusZeit <= 0) {
+      // Sturzflug direkt auf den Spieler
+      let winkel = winkelZumSpieler(g.x, g.y);
+      let tempo = 470 * s.tempo;
+      g.vx = Math.cos(winkel) * tempo;
+      g.vy = Math.sin(winkel) * tempo;
+      g.modus = "sturz";
+      piep(900, 200, 0.35, "sawtooth", 0.035);
+    }
+  } else {
+    g.x += g.vx * dt;
+    g.y += g.vy * dt;
+    partikelErzeugen(g.x, g.y, 2, FARBEN.rot, 30, 90, 0.2, 0.45, Math.atan2(-g.vy, -g.vx), 0.4, 0, 4);
   }
 }
 
@@ -2129,6 +2294,33 @@ function gegnerZeichnen(g) {
       ctx.fill();
     }
     kleineLeiste(g.x, oben - 8, 50, g.leben / g.maxLeben, "#00e5ff");
+  }
+
+  if (g.art === "jaeger") {
+    let bild = bilder.ufo;
+    // kurz bevor er losstürzt, blinkt er hell (Warnung)
+    let warnt = g.modus === "zielen" && g.modusZeit < 0.5 && Math.sin(g.zeit * 40) > 0;
+    let drehung = g.modus === "sturz" ? Math.atan2(g.vy, g.vx) - Math.PI / 2 : Math.sin(g.zeit * 6) * 0.15;
+    ctx.save();
+    ctx.translate(g.x, g.y);
+    ctx.rotate(drehung);
+    ctx.filter = warnt ? "hue-rotate(150deg) brightness(2)" : "hue-rotate(150deg) saturate(1.8)";
+    ctx.shadowColor = "#ff1744";
+    ctx.shadowBlur = warnt ? 30 : 14;
+    ctx.drawImage(bild, 0, 0, bild.width, bild.height * UFO_TELLER, -g.w / 2, -g.h / 2, g.w, g.h);
+    ctx.restore();
+    // Ziellinie zum Spieler, bevor er losstürzt
+    if (g.modus === "zielen" && g.modusZeit < 0.9) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,23,68," + (0.15 + 0.25 * Math.sin(g.zeit * 30)) + ")";
+      ctx.setLineDash([6, 8]);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(g.x, g.y);
+      ctx.lineTo(spieler.x, spieler.y);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   if (g.art === "boss") {
@@ -2564,6 +2756,7 @@ function spielSchleife(jetzt) {
     zeitEffekt -= dt;
     dt = dt * 0.3;
   }
+  controllerLesen();
   if (!pausiert) update(dt);
   musikUpdate();
   zeichnen();
