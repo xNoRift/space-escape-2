@@ -310,3 +310,36 @@ body.handy.spielt #touch-knoepfe {
   justify-content: safe center; /* wenn der Platz nicht reicht, kann man scrollen */
   touch-action: pan-y;
 }
+
+/* ---------- Tutorial ---------- */
+
+.tutorial-knopf {
+  position: relative;
+  background: #64ffda;
+  box-shadow: 0 0 18px rgba(100, 255, 218, 0.5);
+}
+
+/* kleines rotes Schild "NEU", solange man das Tutorial noch nicht gemacht hat */
+.neu-schild {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  background: #ff1744;
+  color: white;
+  font-size: 0.65rem;
+  padding: 2px 6px;
+  border-radius: 6px;
+  animation: blinken 0.6s infinite alternate;
+}
+
+/* im Tutorial hüpft der Handy-Knopf, den man drücken soll */
+.touch-knopf.zeigen {
+  border-color: #ffea00;
+  box-shadow: 0 0 22px #ffea00;
+  animation: huepfen 0.5s infinite alternate;
+}
+
+@keyframes huepfen {
+  from { transform: scale(1); }
+  to { transform: scale(1.18); }
+}

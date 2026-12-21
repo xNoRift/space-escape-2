@@ -321,6 +321,7 @@ let speicher = {
   missionen: [],
   missionenGeschafft: 0,
   highscore: { easy: 0, medium: 0, hard: 0 },
+  tutorialFertig: false,
 };
 
 function speicherLaden() {
@@ -337,6 +338,7 @@ function speicherLaden() {
     speicher.missionen = alt.missionen || [];
     speicher.missionenGeschafft = alt.missionenGeschafft || 0;
     speicher.highscore = Object.assign(speicher.highscore, alt.highscore);
+    speicher.tutorialFertig = alt.tutorialFertig === true;
   } catch (fehler) {
     console.log("Speicherstand kaputt, fange neu an");
   }
@@ -475,6 +477,8 @@ let wackeln, blitz, mega, banner, boss, bossAnzahl, todesZeit, staubRunde;
 let powerups, drohne, ringe, rekordGezeigt;
 let zeit = 0;
 let zeitEffekt = 0; // kurze Zeitlupe bei großen Explosionen
+let tutorial = false; // läuft gerade das Tutorial?
+let tut = null;       // Stand vom Tutorial
 let warp = 0;       // Hyperraum-Sprung: die Sterne werden zu langen Streifen
 let kinoBalken = 0; // schwarze Balken oben und unten, wenn der Boss kommt
 let truemmer = [];  // Teile von der Rakete, wenn sie explodiert
@@ -524,6 +528,7 @@ function zeigen(id, sichtbar) {
 }
 
 function spielStarten(welche) {
+  tutorial = false;
   schwierigkeit = welche;
   s = SCHWIERIGKEITEN[welche];
   neuesSpiel();
@@ -549,7 +554,8 @@ function spielStarten(welche) {
 
 function zumMenue() {
   // wenn man mitten im Spiel aufhört, bekommt man trotzdem den gesammelten Staub
-  if (zustand === "spielen") rundeAuswerten();
+  if (zustand === "spielen" && !tutorial) rundeAuswerten();
+  tutorial = false;
   zustand = "menue";
   pausiert = false;
   zeigen("pausemenue", false);
@@ -560,6 +566,7 @@ function zumMenue() {
   $("menue-highscore").textContent = besterScore;
   staubAnzeigen();
   $("menue-missionen").innerHTML = missionenHTML();
+  zeigen("tutorial-neu", !speicher.tutorialFertig);
 }
 
 function pauseUmschalten() {
@@ -607,6 +614,7 @@ for (let knopf of schwierigkeitsKnoepfe) {
 $("nochmal-knopf").addEventListener("click", function () { spielStarten(schwierigkeit); });
 $("weiter-knopf").addEventListener("click", pauseUmschalten);
 $("shop-oeffnen").addEventListener("click", shopOeffnen);
+$("tutorial-knopf").addEventListener("click", tutorialStarten);
 $("go-shop").addEventListener("click", shopOeffnen);
 $("shop-zurueck").addEventListener("click", zumMenue);
 for (let knopf of document.querySelectorAll(".zum-menue")) {
@@ -640,6 +648,7 @@ function missionenAuffuellen() {
 }
 
 function missionZaehlen(art, menge) {
+  if (tutorial) return; // im Tutorial zählen Missionen nicht
   for (let m of speicher.missionen) {
     if (m.art !== art || m.fertig) continue;
     if (m.einmalig) m.fortschritt = Math.max(m.fortschritt, menge);
@@ -916,6 +925,7 @@ function gegnerZerstoeren(g, vomSpieler = true) {
   comboZeit = 3;
   abschuesse++;
   missionZaehlen("abschuesse", 1);
+  tutEreignis("abschuss");
 
   let mal = multiplikator();
   let gewonnen = g.punkte * mal;
@@ -1024,6 +1034,7 @@ function itemEinsammeln(item) {
     piep(600, 1400, 0.18, "sine", 0.06);
     punkte += 20;
     missionZaehlen("blau", 1);
+    tutEreignis("blau");
   }
 
   if (item.art === "powerup") {
@@ -1062,6 +1073,7 @@ function schildAktivieren() {
   spieler.schildLadungen--;
   spieler.schild = 6 + speicher.upgrades.schild * 1.5;
   spieler.schildLeben = 60;
+  tutEreignis("schild");
   if (!tonAus) {
     schildSound.currentTime = 0;
     schildSound.play().catch(function () {});
@@ -1072,6 +1084,7 @@ function megaLaser() {
   if (zustand !== "spielen" || pausiert || spieler.energie < 100) return;
   spieler.energie = 0;
   mega = { x: spieler.x, zeit: 0.6 };
+  tutEreignis("laser");
   wackeln = 0.35;
   piep(1200, 60, 0.7, "sawtooth", 0.07);
 
@@ -1107,6 +1120,7 @@ function dash() {
   spieler.dashCooldown = 1.1;
   spieler.unverwundbar = Math.max(spieler.unverwundbar, 0.25);
   missionZaehlen("dash", 1);
+  tutEreignis("dash");
   piep(300, 900, 0.15, "triangle", 0.05);
 }
 
@@ -1151,6 +1165,7 @@ function schadenNehmen(schaden) {
   }
 
   spieler.leben -= schaden * s.schaden;
+  if (tutorial && spieler.leben < 20) spieler.leben = 20; // im Tutorial kann man nicht sterben
   spieler.unverwundbar = 0.7;
   wackeln = 0.25;
   if (combo >= 5) textAnzeigen(spieler.x, spieler.y - 60, "COMBO WEG", "#ff5252");
@@ -1176,6 +1191,257 @@ function schadenNehmen(schaden) {
         drehung: 0, drehTempo: zufall(-8, 8), teil: k,
       });
     }
+  }
+}
+
+// ---------- Tutorial ----------
+// Man bekommt eine Aufgabe nach der anderen. Erst wenn eine geschafft ist, kommt die nächste.
+
+const TUTORIAL_SCHRITTE = [
+  { art: "fliegen",  titel: "FLIEGEN",      ziel: 900,
+    pc: "Fliege mit WASD oder den Pfeiltasten herum",
+    handy: "Leg den Finger aufs Spielfeld und zieh ihn herum" },
+  { art: "abschuss", titel: "SCHIESSEN",    ziel: 3,
+    pc: "Halte die LEERTASTE gedrückt und schieß 3 Meteore ab",
+    handy: "Solange dein Finger drauf ist, schießt du. Schieß 3 Meteore ab!",
+    tipp: "Achte auf die HITZE unten rechts, sonst macht die Waffe Pause!" },
+  { art: "dash",     titel: "DASH",         ziel: 2, knopf: "knopf-dash", pfeil: "dash",
+    pc: "Drück SHIFT, um blitzschnell auszuweichen (2 mal)",
+    handy: "Tipp auf 💨, um blitzschnell auszuweichen (2 mal)" },
+  { art: "schild",   titel: "SCHILD",       ziel: 1, knopf: "knopf-schild", pfeil: "schild",
+    pc: "Achtung, Flammen! Drück R für dein Schild",
+    handy: "Achtung, Flammen! Tipp auf 🛡️ für dein Schild" },
+  { art: "blau",     titel: "BLAUE FLAMME", ziel: 1,
+    pc: "Sammle die blaue Flamme ein. Sie gibt Leben und Energie",
+    handy: "Sammle die blaue Flamme ein. Sie gibt Leben und Energie" },
+  { art: "laser",    titel: "MEGA-LASER",   ziel: 1, knopf: "knopf-laser", pfeil: "laser",
+    pc: "Dein Laser ist voll! Stell dich unter die Meteore und drück E",
+    handy: "Dein Laser ist voll! Stell dich unter die Meteore und tipp auf ⚡" },
+];
+
+function tutAktuell() {
+  return TUTORIAL_SCHRITTE[tut.schritt];
+}
+
+function tutorialStarten() {
+  spielStarten("easy");
+  tutorial = true;
+  tut = { schritt: 0, wert: 0, zeit: 0, geschafft: 0, spawnZeit: 1, ende: 0 };
+  spieler.schildLadungen = 3;
+  banner = { text: "🎓 TUTORIAL", zeit: 2, farbe: "#64ffda" };
+}
+
+// wird aufgerufen, wenn der Spieler etwas macht (Dash, Schild, Abschuss ...)
+function tutEreignis(art) {
+  if (!tutorial || tut.geschafft > 0 || tut.ende > 0) return;
+  if (tutAktuell().art === art) tut.wert++;
+}
+
+// bereitet den nächsten Schritt vor (Gegner oder Items hinstellen)
+function schrittVorbereiten() {
+  let schritt = tutAktuell();
+  if (schritt.art === "blau") {
+    itemErzeugen("blau", begrenzen(spieler.x, 60, BREITE - 60), 60);
+  }
+  if (schritt.art === "laser") {
+    spieler.energie = 100;
+    for (let k = 0; k < 3; k++) {
+      let m = gegnerErzeugen("meteor");
+      m.x = BREITE / 2;
+      m.y = 250 + k * 60; // unter dem Aufgaben-Kasten, damit man sie sieht
+      m.vx = 0;
+      m.vy = 15;
+      m.gross = false;
+      m.leben = 99; // mit normalen Schüssen dauert das ewig, also lieber den Laser nehmen
+    }
+  }
+}
+
+function schrittGeschafft() {
+  tut.geschafft = 1.4;
+  textAnzeigen(spieler.x, spieler.y - 70, "✓ GESCHAFFT!", "#69f0ae");
+  partikelErzeugen(spieler.x, spieler.y, 40, ["#69f0ae", "#b9f6ca", "white"], 80, 280, 0.4, 0.9);
+  ringErzeugen(spieler.x, spieler.y, 120, "#69f0ae");
+  piep(600, 900, 0.12, "sine", 0.06);
+  piep(900, 1350, 0.18, "sine", 0.06, 0.12);
+}
+
+function tutorialFertig() {
+  tut.ende = 3.5;
+  let text = "🎉 TUTORIAL GESCHAFFT!";
+  if (!speicher.tutorialFertig) {
+    speicher.tutorialFertig = true;
+    speicher.sternenstaub += 50;
+    speichern();
+    text += " +50 💫";
+  }
+  banner = { text: text, zeit: 3.3, farbe: "#69f0ae", klein: true };
+  blitz = 0.3;
+  ringErzeugen(spieler.x, spieler.y, 500, "#69f0ae");
+  partikelErzeugen(spieler.x, spieler.y, 100, ["#69f0ae", "#ffea00", "#18ffff", "white"], 100, 420, 0.6, 1.4);
+  // kleine Siegesmelodie
+  let toene = [523, 659, 784, 1047];
+  for (let k = 0; k < toene.length; k++) {
+    piep(toene[k], toene[k], 0.22, "square", 0.04, k * 0.13);
+  }
+}
+
+function tutorialUpdate(dt) {
+  if (spieler.intro > 0) return; // erst wenn die Rakete reingeflogen ist
+
+  if (tut.ende > 0) {
+    tut.ende -= dt;
+    if (tut.ende <= 0) zumMenue();
+    return;
+  }
+
+  // nach "GESCHAFFT" kurz warten, dann kommt der nächste Schritt
+  if (tut.geschafft > 0) {
+    tut.geschafft -= dt;
+    if (tut.geschafft <= 0) {
+      tut.schritt++;
+      tut.wert = 0;
+      tut.zeit = 0;
+      tut.spawnZeit = 0.5;
+      if (tut.schritt >= TUTORIAL_SCHRITTE.length) tutorialFertig();
+      else schrittVorbereiten();
+    }
+    return;
+  }
+
+  tut.zeit += dt;
+  let schritt = tutAktuell();
+
+  if (schritt.art === "fliegen") {
+    tut.wert += (Math.abs(spieler.vx) + Math.abs(spieler.vy)) * dt;
+  }
+
+  tut.spawnZeit -= dt;
+  if (schritt.art === "abschuss" && tut.spawnZeit <= 0 && gegner.length < 2) {
+    let m = gegnerErzeugen("meteor");
+    m.x = zufall(80, BREITE - 80);
+    m.vx = 0;
+    m.vy = 75;
+    m.gross = false;
+    m.leben = 3;
+    tut.spawnZeit = 1.2;
+  }
+  if (schritt.art === "schild" && tut.spawnZeit <= 0) {
+    let f = gegnerErzeugen("roteFlamme");
+    f.x = begrenzen(spieler.x + zufall(-50, 50), 30, BREITE - 30);
+    tut.spawnZeit = 0.6;
+  }
+  // blaue Flamme verpasst? Dann kommt eine neue
+  if (schritt.art === "blau" && !items.some(function (i) { return i.art === "blau"; })) {
+    itemErzeugen("blau", begrenzen(spieler.x, 60, BREITE - 60), 60);
+  }
+
+  if (tut.wert >= schritt.ziel) schrittGeschafft();
+}
+
+// teilt einen langen Text in mehrere Zeilen auf
+function textUmbrechen(text, maxBreite) {
+  let woerter = text.split(" ");
+  let zeilen = [];
+  let zeile = "";
+  for (let wort of woerter) {
+    let probe = zeile === "" ? wort : zeile + " " + wort;
+    if (ctx.measureText(probe).width > maxBreite && zeile !== "") {
+      zeilen.push(zeile);
+      zeile = wort;
+    } else {
+      zeile = probe;
+    }
+  }
+  zeilen.push(zeile);
+  return zeilen;
+}
+
+// Pfeil der hin und her hüpft. richtung -1 = zeigt nach links, 1 = nach rechts
+function pfeilZeichnen(x, y, richtung) {
+  let hupf = Math.sin(zeit * 8) * 6;
+  ctx.save();
+  ctx.translate(x - richtung * hupf, y);
+  ctx.scale(richtung, 1);
+  ctx.fillStyle = "#ffea00";
+  ctx.shadowColor = "#ffea00";
+  ctx.shadowBlur = 12;
+  ctx.beginPath();
+  ctx.moveTo(14, 0);
+  ctx.lineTo(-4, -11);
+  ctx.lineTo(-4, -4);
+  ctx.lineTo(-18, -4);
+  ctx.lineTo(-18, 4);
+  ctx.lineTo(-4, 4);
+  ctx.lineTo(-4, 11);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function tutorialZeichnen() {
+  if (!tutorial || zustand !== "spielen" || spieler.intro > 0 || tut.ende > 0) return;
+  let schritt = tutAktuell();
+  let handy = document.body.classList.contains("handy");
+  let geschafft = tut.geschafft > 0;
+
+  // die Box rutscht von oben rein
+  let reinRutschen = geschafft ? 0 : Math.max(0, 1 - tut.zeit * 4);
+  let x = 30, y = 122 - reinRutschen * 40, breite = BREITE - 60, hoehe = 104;
+
+  ctx.save();
+  ctx.globalAlpha = 1 - reinRutschen;
+  ctx.fillStyle = "rgba(8, 12, 32, 0.85)";
+  ctx.strokeStyle = geschafft ? "#69f0ae" : "#64ffda";
+  ctx.shadowColor = ctx.strokeStyle;
+  ctx.shadowBlur = geschafft ? 24 : 12;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(x, y, breite, hoehe, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  ctx.font = "800 12px Segoe UI, sans-serif";
+  ctx.fillStyle = "#64ffda";
+  ctx.fillText("SCHRITT " + (tut.schritt + 1) + " / " + TUTORIAL_SCHRITTE.length + " · " + schritt.titel, BREITE / 2, y + 22);
+
+  if (geschafft) {
+    ctx.font = "900 26px Segoe UI, sans-serif";
+    ctx.fillStyle = "#69f0ae";
+    ctx.fillText("✓ GESCHAFFT!", BREITE / 2, y + 64);
+  } else {
+    ctx.font = "800 17px Segoe UI, sans-serif";
+    ctx.fillStyle = "white";
+    let zeilen = textUmbrechen(handy ? schritt.handy : schritt.pc, breite - 40);
+    for (let k = 0; k < zeilen.length; k++) {
+      ctx.fillText(zeilen[k], BREITE / 2, y + 48 + k * 22);
+    }
+  }
+
+  // Fortschritt
+  let anteil = begrenzen(tut.wert / schritt.ziel, 0, 1);
+  if (geschafft) anteil = 1;
+  ctx.fillStyle = "rgba(255,255,255,0.12)";
+  ctx.fillRect(x + 20, y + hoehe - 16, breite - 40, 6);
+  ctx.fillStyle = "#69f0ae";
+  ctx.fillRect(x + 20, y + hoehe - 16, (breite - 40) * anteil, 6);
+
+  if (schritt.tipp && !geschafft) {
+    ctx.font = "700 13px Segoe UI, sans-serif";
+    ctx.fillStyle = "#ffd180";
+    ctx.fillText("💡 " + schritt.tipp, BREITE / 2, y + hoehe + 22);
+  }
+  ctx.restore();
+
+  // am PC zeigt ein Pfeil auf die passende Leiste (am Handy hüpft der Knopf)
+  if (!handy && !geschafft) {
+    let unten = HOEHE - 22;
+    if (schritt.pfeil === "dash") pfeilZeichnen(16 + 150 + 30, unten - 28, -1);
+    if (schritt.pfeil === "schild") pfeilZeichnen(16 + 150 + 30, unten + 5, -1);
+    if (schritt.pfeil === "laser") pfeilZeichnen(BREITE - 166 - 30, unten + 5, 1);
   }
 }
 
@@ -1243,10 +1509,11 @@ function update(dt) {
   let gegnerDt = dt;
   if (powerups.zeitlupe > 0) gegnerDt = dt * 0.4;
 
-  wellenUpdate(dt);
+  if (tutorial) tutorialUpdate(dt);
+  else wellenUpdate(dt);
   spielerUpdate(dt);
   waffenUpdate(dt);
-  spawnUpdate(dt);
+  if (!tutorial) spawnUpdate(dt);
   schuesseUpdate(dt);
   gegnerUpdate(gegnerDt);
   feuerbaelleUpdate(gegnerDt);
@@ -1268,7 +1535,7 @@ function update(dt) {
 
   // neuer Rekord schon während der Runde anzeigen
   let alterRekord = speicher.highscore[schwierigkeit];
-  if (!rekordGezeigt && alterRekord > 0 && punkte > alterRekord) {
+  if (!tutorial && !rekordGezeigt && alterRekord > 0 && punkte > alterRekord) {
     rekordGezeigt = true;
     banner = { text: "🏆 NEUER REKORD!", zeit: 2.2, farbe: "#ffea00", klein: true };
     piep(800, 1600, 0.3, "sine", 0.06);
@@ -2149,7 +2416,8 @@ function anzeigeZeichnen() {
   ctx.fillText(Math.floor(punkte), 16, 74);
   ctx.textAlign = "right";
   ctx.font = "800 15px Segoe UI, sans-serif";
-  ctx.fillText("SEKTOR " + (sektorNummer() + 1) + " · WELLE " + welle + " · " + s.name, BREITE - 16, 70);
+  if (tutorial) ctx.fillText("🎓 TUTORIAL", BREITE - 16, 70);
+  else ctx.fillText("SEKTOR " + (sektorNummer() + 1) + " · WELLE " + welle + " · " + s.name, BREITE - 16, 70);
   ctx.fillStyle = "#ffea00";
   ctx.fillText("💫 " + Math.floor(staubRunde), BREITE - 16, 90);
   ctx.shadowBlur = 0;
@@ -2274,6 +2542,7 @@ function zeichnen() {
     ctx.fillRect(0, HOEHE - 70 * anteil, BREITE, 70 * anteil);
   }
   if (zustand !== "menue") bannerZeichnen();
+  tutorialZeichnen();
 
   // weißer Blitz bei Bombe / Boss besiegt
   if (blitz > 0) {
@@ -2305,6 +2574,11 @@ function spielSchleife(jetzt) {
     $("knopf-laser").classList.toggle("bereit", spieler.energie >= 100);
     $("knopf-schild").classList.toggle("leer", spieler.schildLadungen <= 0 && spieler.schild <= 0);
     $("knopf-dash").classList.toggle("leer", spieler.dashCooldown > 0);
+  }
+  // im Tutorial hüpft der Knopf, den man gerade drücken soll
+  for (let id of ["knopf-dash", "knopf-schild", "knopf-laser"]) {
+    let zeigenJa = tutorial && tut.ende <= 0 && tut.schritt < TUTORIAL_SCHRITTE.length && tutAktuell().knopf === id;
+    $(id).classList.toggle("zeigen", zeigenJa);
   }
   requestAnimationFrame(spielSchleife);
 }
